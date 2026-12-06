@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install the fusion skill for your coding agent. Idempotent: safe to re-run.
-# Detects Claude Code and/or Codex and links the skill into their skills dir.
+# Detects Claude Code, Codex and/or Pi and links the skill into their skills dir.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -21,15 +21,18 @@ fi
 if [ -d "$HOME/.codex" ] || command -v codex >/dev/null 2>&1; then
   link "$HOME/.codex/skills" "Codex" "→ Codex reads ~/.codex/skills/fusion/SKILL.md"; installed=1
 fi
+if [ -d "$HOME/.pi" ] || command -v pi >/dev/null 2>&1; then
+  link "$HOME/.pi/agent/skills" "Pi" "→ run /skill:fusion <task> --dir <repo>"; installed=1
+fi
 if [ "$installed" -eq 0 ]; then
-  echo "  ! No Claude Code or Codex host detected — skill not linked."
+  echo "  ! No Claude Code, Codex or Pi host detected — skill not linked."
   echo "    You can still drive the harness directly:  bash skills/fusion/fusion.sh --help"
-  echo "    (e.g. an opencode-only roster needs no host skill dir.)"
+  echo "    (a direct harness run needs no host skill dir.)"
 fi
 
 echo
 echo "Model CLIs (install only the ones in your roster):"
-for c in claude codex opencode; do
+for c in claude codex pi; do
   if command -v "$c" >/dev/null 2>&1; then echo "  ✓ $c"; else echo "  – $c  (optional)"; fi
 done
 
@@ -37,4 +40,4 @@ echo
 echo "Next:"
 echo "  1. Authenticate the providers you'll use (README → Providers & auth)."
 echo "  2. Pick a roster (README → Models & rosters); default is: claude codex deepseek"
-echo "  3. Run:  /fusion <task> --dir <repo>      (or: bash skills/fusion/fusion.sh --help)"
+echo "  3. Run:  /fusion <task> --dir <repo>  (Claude Code/Codex)  or  /skill:fusion <task> --dir <repo>  (Pi)"

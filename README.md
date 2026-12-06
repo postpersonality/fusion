@@ -3,9 +3,9 @@
 [![CI](https://github.com/malakhov-dmitrii/fusion/actions/workflows/ci.yml/badge.svg)](https://github.com/malakhov-dmitrii/fusion/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**A multi-model consensus planner for coding agents.** Claude, Codex, and DeepSeek (or any models you reach through [opencode](https://opencode.ai) — GLM, Kimi, MiniMax…) each draft a plan **independently**, cross-verify one another ("idiot-test"), and **must reach consensus** before a single plan is emitted. The output is a plan — fusion never touches your code.
+**A multi-model consensus planner for coding agents.** Claude, Codex, and DeepSeek (or any models you reach through [Pi](https://pi.dev) — GLM, Kimi, MiniMax…) each draft a plan **independently**, cross-verify one another ("idiot-test"), and **must reach consensus** before a single plan is emitted. The output is a plan — fusion never touches your code.
 
-> **Status: v0.1, experimental.** The harness (`fan` / `cross-verify` / `collect` / `cleanup`) is verified working across Claude, Codex, and opencode (incl. an opencode-only roster of GLM + Kimi + DeepSeek), and the full `/fusion` cycle runs end-to-end. It's young — flags and ergonomics will change — but the core mechanism is the point, not a finished product.
+> **Status: v0.1, experimental.** Participants dispatch through `claude`, `codex` and `pi`. The Pi adapter is verified on a live Mistral-hosted model — exact-model check, read-only tool allowlist (a participant asked to write a file reported that it had no write or shell tool, and the write guard stayed clean), prompt on stdin — and the full `/fusion` cycle runs end-to-end. Claude, Codex and the consensus mechanism are unchanged from v0.1. It's young — flags and ergonomics will change — but the core mechanism is the point, not a finished product.
 
 ## Why
 
@@ -46,7 +46,7 @@ See a real run in [`examples/selftest-plan.md`](examples/selftest-plan.md).
 
 ```bash
 git clone https://github.com/malakhov-dmitrii/fusion fusion && cd fusion
-./install.sh                 # detects Claude Code / Codex, links the skill
+./install.sh                 # detects Claude Code / Codex / Pi, links the skill
 # authenticate the providers in your roster (below), then:
 /fusion <task> --dir <path-to-your-repo>
 ```
@@ -67,7 +67,7 @@ You only need the CLIs for the models in your roster.
 |---|---|---|---|
 | Claude | [`claude`](https://docs.claude.com/claude-code) | Claude Code login or `ANTHROPIC_API_KEY` | `claude -p "say OK"` |
 | Codex / GPT | [`codex`](https://developers.openai.com/codex/cli) | `codex login` (ChatGPT) or `OPENAI_API_KEY` | `codex exec "say OK"` |
-| GLM / Kimi / DeepSeek / MiniMax… | [`opencode`](https://opencode.ai) | `opencode auth login` (OpenCode Go / OpenRouter) | `opencode run -m opencode-go/glm-5 "say OK"` |
+| GLM / Kimi / DeepSeek / MiniMax… | [`pi`](https://pi.dev) | `pi auth login <provider>`, or the provider's own API key | `pi -p --model mistral/deepseek-v4-1-flash-1017 "say OK"` |
 
 `git`, `bash`, `shasum` are assumed. If a participant's CLI is missing or unauthenticated, fusion drops it and runs `degraded` (and labels the output as such — it won't pretend two models are three).
 
@@ -78,18 +78,20 @@ Everything is configured by environment variables — no config files:
 | Var | Meaning | Default |
 |---|---|---|
 | `FUSION_ROSTER` | participant list | `claude codex deepseek` |
-| `FUSION_MODEL_DEEPSEEK` | model for the `deepseek` alias | `opencode-go/deepseek-v4-pro` |
+| `FUSION_MODEL_DEEPSEEK` | exact Pi model id (`provider/id`, optional `:thinking`) for the `deepseek` alias | `opencode-go/deepseek-v4-pro` |
 | `FUSION_MODEL_CLAUDE` | `--model` for `claude` | CLI default |
 | `FUSION_TIMEOUT` | per-call timeout (s) | `300` |
 | `FUSION_GUARD_REPO` | repo the write-guard watches | `$PWD` |
 | `FUSION_SCRATCH` | scratch dir for model writes | `/tmp/fusion-scratch` |
+| `FUSION_RUN_ROOT` | root for run artifacts (kept out of the target repo) | `$HOME/.fusion/runs` |
 
 Set these in your shell profile (`~/.zshrc` / `~/.bashrc`) for a default roster, or prefix one run: `FUSION_ROSTER="…" /fusion …`.
 
-A participant is `claude[:model]` · `codex` · `opencode:<model>` · `deepseek` (alias). So you can run a **fully opencode-only** ensemble of three different families:
+A participant is `claude[:model]` · `codex` · `pi:<provider/id>[:thinking]` · `deepseek` (alias). The id must be exactly what `pi --list-models` prints, provider included: `pi --model` resolves fuzzily and would otherwise quietly run a model your roster never named. `opencode:<model>` and `oc:<model>` still run, as deprecated aliases for `pi:<model>`. So you can run a **fully Pi-only** ensemble of three different families:
 
 ```bash
-export FUSION_ROSTER="opencode:opencode-go/glm-5 opencode:opencode-go/kimi-k2.7-code opencode:opencode-go/deepseek-v4-pro"
+pi --list-models                    # the exact ids your accounts expose
+export FUSION_ROSTER="pi:opencode-go/deepseek-v4-pro pi:mistral/zai-glm-5-3 pi:litellm/deepseek/deepseek-v4-pro"
 ```
 
 ## Usage
@@ -107,11 +109,11 @@ bash skills/fusion/fusion.sh collect runs/r1
 bash skills/fusion/fusion.sh --help
 ```
 
-Artifacts land in `<target-repo>/.fusion/runs/<timestamp>/`: a `*-plan.md` (the consensus plan, with ranked assumptions and explicit operator-unknowns) and a `*-debate.md` (the trail).
+Artifacts land in `${FUSION_RUN_ROOT:-$HOME/.fusion/runs}/<repo>-<timestamp>/` — deliberately outside the target repo, so a participant browsing the code cannot read its own or a sibling run's drafts: a `*-plan.md` (the consensus plan, with ranked assumptions and explicit operator-unknowns) and a `*-debate.md` (the trail).
 
-## Works in Claude Code and Codex
+## Works in Claude Code, Codex and Pi
 
-The harness is plain bash + CLI adapters, so the orchestrator host is interchangeable. `install.sh` links the skill into `~/.claude/skills/` (Claude Code, invoked as `/fusion`) and/or `~/.codex/skills/` (Codex reads `SKILL.md`). The only host-specific step is the operator interview — `AskUserQuestion` in Claude Code, a plain text question elsewhere.
+The harness is plain bash + CLI adapters, so the orchestrator host is interchangeable. `install.sh` links the skill into `~/.claude/skills/` (Claude Code, invoked as `/fusion`), `~/.codex/skills/` (Codex reads `SKILL.md`) and/or `~/.pi/agent/skills/` (Pi, invoked as `/skill:fusion`). The only host-specific step is the operator interview — `AskUserQuestion` in Claude Code, a plain text question elsewhere (and Pi has no sub-agents, so `SKILL.md` runs each evidence gatherer through `fusion.sh fan`).
 
 Claude Code can also load the repo as a plugin (the `.claude-plugin/plugin.json` manifest) via a plugin marketplace; the `install.sh` symlink is just the simplest path.
 

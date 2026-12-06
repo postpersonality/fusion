@@ -5,23 +5,23 @@ Thanks for looking. fusion is small on purpose — a bash harness plus a playboo
 ## Architecture in one minute
 
 - **`skills/fusion/fusion.sh`** — a deterministic "dumb pipe". It only runs model CLIs in parallel, captures their output, and guards the repo. No orchestration logic lives here.
-- **`skills/fusion/SKILL.md`** — the playbook the host model (Claude Code / Codex) follows: build a brief, fan, cross-verify, run the consensus gate, synthesize.
+- **`skills/fusion/SKILL.md`** — the playbook the host model (Claude Code / Codex / Pi) follows: build a brief, fan, cross-verify, run the consensus gate, synthesize.
 
 The split matters: anything stateful or "smart" goes in `SKILL.md`; `fusion.sh` stays mechanical and testable.
 
 ## The adapter contract
 
-A participant is `claude[:model] | codex | opencode:<model> | deepseek`. All dispatch through one place:
+A participant is `claude[:model] | codex | pi:<provider/id>[:thinking] | deepseek`. All dispatch through one place:
 
 ```sh
 _run <participant> <promptfile>   # reads the prompt file, writes the model's answer to stdout
 ```
 
-To **add a provider**, add one `case` arm to `_run` (and to `cmd_spike`, which needs a write-enabled invocation). Nothing else should need to know about it. Keep models configurable by env, not hardcoded.
+To **add a provider**, add one `case` arm to `_run` (and to `cmd_spike`, which needs a write-enabled invocation). Nothing else should need to know about it. Keep models configurable by env, not hardcoded. If the CLI can silently substitute a model when the requested id is missing (Pi resolves fuzzily), add an exact-availability check *before* the call — a consensus member must be the model the roster names, or the run is not what it claims.
 
 ## Artifact layout
 
-A run writes to `runs/<ts>/`:
+A run writes to `${FUSION_RUN_ROOT:-$HOME/.fusion/runs}/<repo>-<ts>/`:
 
 ```
 brief.md · draft/<slug>.md · cross/<slug>-on-<plan>.md · spikes/<slug>.md · status.json
@@ -34,11 +34,12 @@ brief.md · draft/<slug>.md · cross/<slug>-on-<plan>.md · spikes/<slug>.md · 
 ```sh
 bash -n skills/fusion/fusion.sh                 # syntax
 shellcheck -S error skills/fusion/fusion.sh     # lint
+bash tests/pi-adapter.sh                        # offline adapter tests (stub pi, no model calls)
 bash skills/fusion/fusion.sh selftest deepseek  # live smoke (needs that provider authed)
 bash skills/fusion/fusion.sh --help
 ```
 
-CI runs the first three (without the live model call) on every PR.
+CI runs the first four (without the live model call) on every PR.
 
 ## Pull requests
 

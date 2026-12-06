@@ -11,8 +11,8 @@ labels: bug
 
 **Roster & hosts**
 - Roster (`FUSION_ROSTER`):
-- Host (Claude Code / Codex / direct `fusion.sh`):
-- CLIs: `claude --version` / `codex --version` / `opencode --version`
+- Host (Claude Code / Codex / Pi / direct `fusion.sh`):
+- CLIs: `claude --version` / `codex --version` / `pi --version`
 
 **Environment**
 - OS:
