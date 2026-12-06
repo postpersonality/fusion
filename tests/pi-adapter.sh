@@ -98,6 +98,11 @@ out="$(STUB_FAIL=1 bash "$SH" selftest pi:stub/ok 2>&1)"
 has "nonzero pi exit fails selftest" "$out" "FAIL"
 out="$(STUB_EMPTY=1 bash "$SH" selftest pi:stub/ok 2>&1)"
 has "empty pi answer fails selftest" "$out" "FAIL"
+out="$(PATH=/usr/bin:/bin bash "$SH" selftest pi:stub/ok 2>&1)"
+has "missing pi CLI fails selftest" "$out" "FAIL"
+err="$(PATH=/usr/bin:/bin bash "$SH" _run pi:stub/ok "$TMP/p.txt" 2>&1 >/dev/null)"; rc=$?
+is "missing pi CLI exit code is distinct" "$rc" "95"
+has "missing pi CLI explains itself on stderr" "$err" "CLI not installed"
 
 printf '\n== consensus pipeline: pi + deepseek + deprecated oc alias ==\n'
 RUN="$TMP/run"; mkdir -p "$RUN"; printf 'draft a plan\n' >"$RUN/p.txt"

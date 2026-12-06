@@ -19,8 +19,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
   provider silently becomes a nearer model and a consensus member would not be the model the
   roster names; an id absent from `pi --list-models` now fails as `not available exactly`.
 - `tests/pi-adapter.sh`: offline Pi adapter tests driven by a stub `pi` — read-only allowlist and
-  cwd, prompt on stdin, reject-before-any-call, thinking suffix, error/empty answer, a 3-member
-  run with its coverage denominator, sealed read-only drafts, write-leak detection, spike worktree.
+  cwd, prompt on stdin, reject-before-any-call, thinking suffix, a missing `pi` CLI, error and
+  empty answers, a 3-member run with its coverage denominator, sealed read-only drafts, write-leak
+  detection, spike worktree.
 - `install.sh` links the skill into `~/.pi/agent/skills` when Pi is the host, so Pi runs the
   playbook as `/skill:fusion`; the CLI checklist reports `pi` instead of `opencode`.
 - CI runs the offline adapter tests and checks the Pi host link as well.
