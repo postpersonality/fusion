@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Changed
+- Participant adapter: OpenCode → Pi. `pi:<provider/id>[:thinking]` runs `pi -p` with the target
+  repo as its working directory, the prompt on stdin, and a read-only tool allowlist
+  (`--tools read,grep,find,ls`); `deepseek` is now an alias for `pi:$FUSION_MODEL_DEEPSEEK`.
+- `opencode:<model>` and `oc:<model>` keep working as deprecated aliases (they run through Pi and
+  say so on stderr), so rosters written for v0.1 still run.
+- `RUN_ROOT` defaults to `$HOME/.fusion/runs` instead of the in-repo `.fusion/runs`, matching the
+  Δ2 rule that run artifacts never live in the target repo.
+
+### Added
+- Exact-model guard before every Pi call. `pi --model` resolves fuzzily, so a missing id inside a
+  provider silently becomes a nearer model and a consensus member would not be the model the
+  roster names; an id absent from `pi --list-models` now fails as `not available exactly`.
+- `tests/pi-adapter.sh`: offline Pi adapter tests driven by a stub `pi` — read-only allowlist and
+  cwd, prompt on stdin, reject-before-any-call, thinking suffix, error/empty answer, a 3-member
+  run with its coverage denominator, sealed read-only drafts, write-leak detection, spike worktree.
+
 ## [0.1.0] — 2026-06-15
 
 First public cut. Experimental.

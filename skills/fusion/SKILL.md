@@ -5,7 +5,7 @@ description: Multi-model consensus planner (v2) — routes bug/unknown-root task
 
 # fusion v2 — locate-then-plan, evidence-first multi-model consensus
 
-Claude + Codex + DeepSeek V4 Pro (or any models you reach through opencode) **independently** draft a plan, cross-verify one another, and **must reach consensus** on the material axes before a plan is emitted. Premise: an ensemble of different families beats one frontier model because their blind spots differ — **but only if they don't share the SAME input blind spot.** v2 exists because v1 lost to a single human teammate on a real bug: the host cut a symptom-scoped brief (one layer), all 5 models reasoned over it, and the true root lived in a layer (protocol/schema decode) that was never in the brief or probed. The teammate won by *running it and seeing the error*. v2 fixes that structurally: **observe before you reason; locate before you plan; treat the brief boundary as the enemy.**
+Claude + Codex + DeepSeek V4 Pro (or any models you reach through [Pi](https://pi.dev)) **independently** draft a plan, cross-verify one another, and **must reach consensus** on the material axes before a plan is emitted. Premise: an ensemble of different families beats one frontier model because their blind spots differ — **but only if they don't share the SAME input blind spot.** v2 exists because v1 lost to a single human teammate on a real bug: the host cut a symptom-scoped brief (one layer), all 5 models reasoned over it, and the true root lived in a layer (protocol/schema decode) that was never in the brief or probed. The teammate won by *running it and seeing the error*. v2 fixes that structurally: **observe before you reason; locate before you plan; treat the brief boundary as the enemy.**
 
 The orchestrator is **the host model** (Claude Code or Codex) running this playbook. All reasoning participants are called the same way through `fusion.sh`, so the orchestrator is not privileged and **does not decide by majority**: consensus is computed mechanically from votes, tie broken by the operator.
 
@@ -26,12 +26,12 @@ A non-trivial task that needs a hardened plan with real alternatives and checked
 ## Parameters
 `/fusion <task> --dir <target-repo> [--depth lite|full] [--force-plan]`  (lite = 1 round, full = 2; default full. `--force-plan` skips the LOCATE phase only when the operator asserts the root is already pinned.)
 
-**Roster (`$FUSION_ROSTER`)** — participant list. participant = `claude[:model] | codex | opencode:<model> | deepseek`. Cross-verify rotation = cyclic shift (i verifies i+1).
+**Roster (`$FUSION_ROSTER`)** — participant list. participant = `claude[:model] | codex | pi:<provider/id>[:thinking] | deepseek` (`opencode:<model>` / `oc:<model>` still run, as deprecated pi aliases). Cross-verify rotation = cyclic shift (i verifies i+1).
 **Layer lenses (optional, recommended for cross-layer bugs):** assign each drafter a primary lens — `client-reactive` / `server-lifecycle` / `protocol-schema` / `infra-latency` — passed as a line in the draft prompt. The lens biases attention; **every drafter still sees the full brief** (lens ≠ shard).
 
 ## Playbook
 
-Throughout: `export FUSION_GUARD_REPO=<target> FUSION_SCRATCH=/tmp/fusion-$TS; RUN=$HOME/.fusion/runs/$(basename <target>)-$TS; SH=skills/fusion/fusion.sh`.
+Throughout: `export FUSION_GUARD_REPO=<target> FUSION_SCRATCH=/tmp/fusion-$TS; RUN=${FUSION_RUN_ROOT:-$HOME/.fusion/runs}/$(basename <target>)-$TS; SH=<this skill's directory>/fusion.sh`. `SH` is derived from the skill directory, not the cwd: Pi tells the model where the skill lives, and the relative path `skills/fusion/fusion.sh` only resolves in a fusion clone.
 **RUN lives OUTSIDE the target repo on purpose (Δ2):** participants run with repo read-access, so if artifacts sat in `<target>/.fusion/runs/` a drafter browsing the repo would see its own + concurrent siblings' drafts. Out-of-repo artifacts keep the code readable while keeping every run's drafts invisible to participants. Inspect/collect results under `$RUN`; copy the final plan back into the repo only if you want it committed.
 
 ### R. Routing gate (debug-before-plan) — FIRST
@@ -47,7 +47,7 @@ Load any relevant fusion post-mortems + repo memory (e.g. prior spikes/“seam�
 ### 1. LOCATE — evidence FIRST (reproduce · probe · multi-modal sweep)
 Do this with your own tools (Bash/agents) AND `fusion.sh spike` — BEFORE any model drafts.
 1. **Reproduce + instrument.** Trigger the failing operation; capture the *actual* error signatures (stack traces, decode errors like `TypeNotFoundError`/`Constructor ID`, timeouts, status codes), not a description of them. `bash "$SH" spike "reproduce <symptom> and dump the real error at each boundary" $RUN <participant>` runs it in a throwaway worktree. If a live system / logs are the only ground truth and you can reach them, read them; if you cannot, that probe becomes a HYPOTHESIS gate (Invariant 2), not a skip.
-2. **Multi-modal evidence sweep (parallel, blind).** Spawn several gatherers, each on a DIFFERENT angle, none reasoning about the fix yet:
+2. **Multi-modal evidence sweep (parallel, blind).** Spawn several gatherers, each on a DIFFERENT angle, none reasoning about the fix yet. A host with sub-agents runs them as sub-agents; a host without them (Pi) runs each gatherer through the harness: `bash "$SH" fan gather-<angle> <prompt> $RUN <participant>`.
    - by-data-flow: trace the failing op across every boundary (UI → transport → server → protocol → schema); record where it crosses and what type each side expects.
    - by-defensive-path: grep the subsystem for every fallback / retry / cache-on-error / `catch` around decode|parse|deserialize. **Each defensive path is a fossil of a root someone band-aided — trace each to its UPSTREAM trigger.**
    - by-recent-change: `git log`/blame on the failing files + recent dep/schema bumps.

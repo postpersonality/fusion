@@ -3,26 +3,42 @@
 # Dumb pipe: fan / cross-verify / collect / cleanup. Orchestrator (any host) lives outside this script.
 #
 # A participant is "<kind>[:<model>]":
-#   claude[:<model>]        -> claude -p [--model <model>]
-#   codex                   -> codex exec --sandbox read-only   (model via ~/.codex/config.toml)
-#   opencode:<model>        -> opencode run -m <model>          (deepseek-v4-pro, opencode-go/glm-5, .../kimi-k2.7-code, ...)
-#   deepseek                -> alias for opencode:$FUSION_MODEL_DEEPSEEK
+#   claude[:<model>]              -> claude -p [--model <model>]
+#   codex                         -> codex exec --sandbox read-only   (model via ~/.codex/config.toml)
+#   pi:<provider/id>[:<thinking>] -> pi -p --model <provider/id>[:<thinking>]  (read-only tool allowlist)
+#   deepseek                      -> alias for pi:$FUSION_MODEL_DEEPSEEK (opencode-go/deepseek-v4-pro)
+#   opencode:<model>, oc:<model>  -> deprecated aliases for pi:<model> (run through pi, note on stderr)
 # Rosters are just participant lists, e.g.:
-#   mixed:        claude codex deepseek
-#   opencode-only: opencode:opencode-go/glm-5 opencode:opencode-go/kimi-k2.7-code opencode:opencode-go/deepseek-v4-pro
+#   mixed:   claude codex deepseek
+#   pi-only: pi:opencode-go/deepseek-v4-pro pi:mistral/zai-glm-5-3 pi:litellm/deepseek/deepseek-v4-pro
 # ponytail: status.json built with printf, not jq — fine for v1.
 set -uo pipefail
 
-RUN_ROOT="${FUSION_RUN_ROOT:-.fusion/runs}"
+RUN_ROOT="${FUSION_RUN_ROOT:-$HOME/.fusion/runs}"
 TIMEOUT="${FUSION_TIMEOUT:-300}"
 SCRATCH="${FUSION_SCRATCH:-/tmp/fusion-scratch}"
 
 _slug() { printf '%s' "$1" | tr '/:' '__'; }   # participant -> safe filename
 
+# Exact-model guard before any pi call.
+# `pi --model` resolves with fuzzy=true (dist/core/model-resolver.js: resolveCliModel), so an id
+# that is missing inside a provider silently becomes a NEARER model (e.g. opencode-go/glm-5 ->
+# glm-5.3-flash). A consensus member would then be a different model than the roster names, with
+# no warning. Require a literal provider/id row from the catalog first.
+_pi_check() {
+  local base="$1"
+  case "${base##*:}" in off|minimal|low|medium|high|xhigh|max) base="${base%:*}" ;; esac
+  command -v pi >/dev/null 2>&1 || { echo "pi: CLI not installed (a pi participant needs it)" >&2; return 95; }
+  case "$base" in */*) ;; *) echo "pi: model must be provider/id: '$base' (see: pi --list-models)" >&2; return 96 ;; esac
+  pi --list-models "${base#*/}" </dev/null 2>/dev/null \
+    | awk -v p="${base%%/*}" -v id="${base#*/}" '$1==p && $2==id {f=1} END {exit !f}' \
+    || { echo "pi: model not available exactly: '$base' (see: pi --list-models)" >&2; return 96; }
+}
+
 # _run <participant> <promptfile>  — dispatch one model call, answer to stdout.
 # Δ2 isolation (corrected): a drafter NEEDS live repo read-access to go read the code it
 # wants — the brief can't pre-include everything. So every participant runs WITH the repo as
-# its working dir (claude/codex inherit cwd=repo; opencode gets --dir "$repo"). Isolation is
+# its working dir (claude/codex inherit cwd=repo; pi runs with cwd=$repo). Isolation is
 # achieved instead by keeping run ARTIFACTS OUT of the repo working tree (the orchestrator
 # sets RUN to an out-of-repo private root, e.g. ~/.fusion/runs/$TS): a participant browsing
 # the repo sees all the code but NO run's drafts — not its own (blind-first) and not a
@@ -38,11 +54,20 @@ _run() {
   case "$kind" in
     claude)   claude -p ${FUSION_CLAUDE_EFFORT:+--effort "$FUSION_CLAUDE_EFFORT"} ${model:+--model "$model"} "$prompt" </dev/null ;;
     codex)    codex exec --sandbox read-only --skip-git-repo-check "$prompt" </dev/null ;;
-    deepseek) opencode run --dir "$repo" \
-                -m "${FUSION_MODEL_DEEPSEEK:-opencode-go/deepseek-v4-pro}" "$prompt" </dev/null ;;
-    opencode|oc)
-              [ -n "$model" ] || { echo "opencode participant needs a model: opencode:<model>" >&2; return 98; }
-              opencode run --dir "$repo" -m "$model" "$prompt" </dev/null ;;
+    deepseek|pi|opencode|oc)
+              [ "$kind" = deepseek ] && model="${FUSION_MODEL_DEEPSEEK:-opencode-go/deepseek-v4-pro}"
+              case "$kind" in opencode|oc) echo "note: '$kind:' is deprecated, runs through pi" >&2 ;; esac
+              [ -n "$model" ] || { echo "pi participant needs a model: pi:<provider/id>[:thinking]" >&2; return 98; }
+              _pi_check "$model" || return $?
+              # read-only planning: an allowlist of read tools replaces the built-ins, so bash/edit/
+              # write/codemode and extension tools are never declared; --no-mcp drops MCP tools too.
+              # --no-session keeps run turns out of the user's session store (no --continue pickup);
+              # --no-skills/--no-prompt-templates prevent the fusion skill from being loaded inside a
+              # participant (recursion); -na ignores trust-gated project-local resources. The prompt
+              # goes on stdin, so a brief larger than the argc limit still works.
+              ( cd "$repo" || exit 97
+                exec pi -p --no-session --no-skills --no-prompt-templates --no-mcp -na \
+                  --tools read,grep,find,ls --model "$model" ) <"$pfile" ;;
     *) echo "unknown participant kind: $kind" >&2; return 99 ;;
   esac
 }
@@ -138,13 +163,19 @@ cmd_spike() {
   wt="$(mktemp -d "${TMPDIR:-/tmp}/fusion-spike-XXXXXX")"
   [ -n "$repo" ] && git -C "$repo" worktree add --detach -q "$wt" HEAD 2>/dev/null || true
   local prompt="Проверь гипотезу ИНСТРУМЕНТАЛЬНО в этой изолированной рабочей копии (можно создавать throwaway-код, запускать команды). Гипотеза: $hyp. Последняя строка ровно: VERDICT: confirmed|refuted|inconclusive — <evidence>."
-  local kind="${participant%%:*}" model=""; [ "$participant" != "$kind" ] && model="${participant#*:}"
+  local kind="${participant%%:*}" model="" m
+  [ "$participant" != "$kind" ] && model="${participant#*:}"
   ( cd "$wt" || exit 97
     case "$kind" in
       claude)      timeout "$TIMEOUT" claude -p ${model:+--model "$model"} "$prompt" ;;
       codex)       timeout "$TIMEOUT" codex exec --sandbox workspace-write "$prompt" ;;
-      deepseek)    timeout "$TIMEOUT" opencode run -m "${FUSION_MODEL_DEEPSEEK:-opencode-go/deepseek-v4-pro}" "$prompt" ;;
-      opencode|oc) timeout "$TIMEOUT" opencode run -m "$model" "$prompt" ;;
+      deepseek|pi|opencode|oc)
+        m="$model"; [ "$kind" = deepseek ] && m="${FUSION_MODEL_DEEPSEEK:-opencode-go/deepseek-v4-pro}"
+        [ -n "$m" ] || { echo "spike: pi participant needs a model: pi:<provider/id>" >&2; exit 98; }
+        _pi_check "$m" || exit $?
+        # write-enabled on purpose: the spike owns a throwaway worktree, and tools stay default.
+        timeout "$TIMEOUT" pi -p --no-session --no-skills --no-prompt-templates --no-mcp -na \
+          --model "$m" <<<"$prompt" ;;
       *) echo "spike: unknown participant $participant" >&2; exit 99 ;;
     esac
   ) >"$out" 2>"$dir/spikes/$slug.err"; rc=$?
@@ -182,7 +213,8 @@ fusion.sh — minimal multi-model fan-out harness
   selftest [participant]                           smoke the harness; PASS/FAIL
   cleanup                                          remove orphan worktrees + scratch
 
-  participant = claude[:model] | codex | opencode:<model> | deepseek
+  participant = claude[:model] | codex | pi:<provider/id>[:thinking] | deepseek
+                (opencode:<model> and oc:<model> still work — deprecated aliases for pi:<model>)
 USAGE
 }
 
