@@ -113,7 +113,7 @@ Artifacts land in `${FUSION_RUN_ROOT:-$HOME/.fusion/runs}/<repo>-<timestamp>/` �
 
 ## Works in Claude Code, Codex and Pi
 
-The harness is plain bash + CLI adapters, so the orchestrator host is interchangeable. `install.sh` links the skill into `~/.claude/skills/` (Claude Code, invoked as `/fusion`), `~/.codex/skills/` (Codex reads `SKILL.md`) and/or `~/.pi/agent/skills/` (Pi, invoked as `/skill:fusion`). The only host-specific step is the operator interview — `AskUserQuestion` in Claude Code, a plain text question elsewhere (and Pi has no sub-agents, so `SKILL.md` runs each evidence gatherer through `fusion.sh fan`).
+The harness is plain bash + CLI adapters, so the orchestrator host is interchangeable. `install.sh` links the skill into `~/.claude/skills/` (Claude Code, invoked as `/fusion`), `~/.codex/skills/` (Codex reads `SKILL.md`) and/or `~/.pi/agent/skills/` (Pi, invoked as `/skill:fusion`). The only host-specific step is the operator interview — `AskUserQuestion` in Claude Code, a plain text question elsewhere (and Pi has no sub-agents, so `SKILL.md` runs each evidence gatherer through `fusion.sh fan`). A Pi participant's system prompt is not extended by the host's global `APPEND_SYSTEM.md` addendum, so a host-specific instruction cannot reshape a draft; the target repo's `AGENTS.md`/`CLAUDE.md` still load.
 
 Claude Code can also load the repo as a plugin (the `.claude-plugin/plugin.json` manifest) via a plugin marketplace; the `install.sh` symlink is just the simplest path.
 

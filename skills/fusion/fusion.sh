@@ -65,9 +65,13 @@ _run() {
               # --no-skills/--no-prompt-templates prevent the fusion skill from being loaded inside a
               # participant (recursion); -na ignores trust-gated project-local resources. The prompt
               # goes on stdin, so a brief larger than the argc limit still works.
+              # An empty --append-system-prompt is the one supported per-invocation way to skip the
+              # discovered agent-dir APPEND_SYSTEM.md: a host's global addendum would otherwise steer
+              # every draft (observed: a participant answered a host-specific output-format demand).
+              # The target repo's AGENTS.md/CLAUDE.md still load — repo instructions are wanted.
               ( cd "$repo" || exit 97
                 exec pi -p --no-session --no-skills --no-prompt-templates --no-mcp -na \
-                  --tools read,grep,find,ls --model "$model" ) <"$pfile" ;;
+                  --tools read,grep,find,ls --append-system-prompt '' --model "$model" ) <"$pfile" ;;
     *) echo "unknown participant kind: $kind" >&2; return 99 ;;
   esac
 }

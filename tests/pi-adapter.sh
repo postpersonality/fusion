@@ -77,6 +77,8 @@ for f in '-p' '--no-session' '--no-skills' '--no-prompt-templates' '--no-mcp' '-
 done
 is "participant cwd is the target repo" "$(cwd_of "$L")" "$REPO"
 has "prompt was fed on stdin" "$(cat "$L" 2>/dev/null)" "Reply with exactly: OK"
+has "host addendum suppressed with an empty append" "$a" " --append-system-prompt  "
+hasnt "repo context files stay enabled" "$a" "--no-context-files"
 
 printf '\n== exact-model guard: no fuzzy substitution ==\n'
 L="$TMP/l2"; rm -f "$L"

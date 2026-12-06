@@ -24,6 +24,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - `install.sh` links the skill into `~/.pi/agent/skills` when Pi is the host, so Pi runs the
   playbook as `/skill:fusion`; the CLI checklist reports `pi` instead of `opencode`.
 - CI runs the offline adapter tests and checks the Pi host link as well.
+- A plan participant's Pi call carries an empty `--append-system-prompt`, which suppresses the
+  host's global `APPEND_SYSTEM.md` addendum: a host-specific output-format demand cannot reshape a
+  draft. Target-repo `AGENTS.md`/`CLAUDE.md` still load. Verified on a live model: the participant
+  answered the task and reported only its read tools, with no host-specific demand. The agent
+  directory's own context files, extensions and environment still reach a participant.
 
 ## [0.1.0] — 2026-06-15
 
